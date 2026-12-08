@@ -28,6 +28,10 @@ plugins {
 
 apply from: 'test.gradle'
 
+jacoco {
+    toolVersion = "${jacocoVersion}"
+}
+
 jacocoTestReport {
     dependsOn tasks.withType(Test)
     reports {
