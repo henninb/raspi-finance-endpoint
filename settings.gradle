@@ -1,1 +1,6 @@
+plugins {
+    // Downloads the Java toolchain declared in build.gradle when no local JDK matches it.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 rootProject.name = 'raspi-finance-endpoint'

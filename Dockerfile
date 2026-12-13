@@ -1,7 +1,7 @@
 # Use specific version for security and reproducibility
 # Eclipse Temurin is the official OpenJDK distribution (replaces deprecated openjdk images)
-# Java 25 LTS runtime (JRE only: the jar is built by Gradle outside the image, and
-# the build targets Java 21 bytecode, which runs unchanged on 25).
+# Java 25 LTS runtime (JRE only: the jar is built by Gradle outside the image and
+# targets Java 25 bytecode).
 FROM eclipse-temurin:25-jre-noble
 
 ARG TIMEZONE="set the time zone at build time"
@@ -54,7 +54,7 @@ WORKDIR /opt/${APP}/bin
 
 USER ${USERNAME}
 
-# Security: Run with limited heap and enable security manager
+# Security: Run with limited heap
 EXPOSE 8443
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -k -f https://localhost:8443/actuator/health || exit 1

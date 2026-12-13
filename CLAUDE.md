@@ -38,10 +38,10 @@ A Spring Boot financial management application built with Kotlin/Groovy providin
 ## Architecture
 
 ### Technology Stack
-- **Core**: Kotlin 2.5.0, Spring Boot 4.2.0, Java 21
+- **Core**: Kotlin 2.5.0, Spring Boot 4.2.0, Java 25
 - **Testing**: Groovy 6.0.1, Spock 2.5-groovy-6.0, CodeNarc 4.0.0
 - **Security**: Spring Security 7.2.0 with JWT
-- **Database**: PostgreSQL/Oracle (prod), H2 (test), Flyway 13.13.0
+- **Database**: PostgreSQL/Oracle (prod), H2 (test), Flyway 13.14.0
 - **Build**: Gradle 9.9.3
 - **GraphQL**: Spring GraphQL with Extended Scalars 24.1
 - **Resilience**: Resilience4j 2.4.0
@@ -134,7 +134,7 @@ PaymentInputDto, TransferInputDto, AccountInputDto, DescriptionInputDto, Categor
 
 ### Mandatory
 - No trailing whitespace (`whitespace-remove.sh`)
-- Java 21 compliance
+- Java 25 compliance
 - Explicit exception handling
 - Resilience patterns (circuit breakers, timeouts)
 - CodeNarc 4.0.0 with ratcheting rules

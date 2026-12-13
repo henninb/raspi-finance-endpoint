@@ -292,7 +292,11 @@ if [ -n "${dangling}" ]; then
 fi
 
 echo "Building raspi-finance-endpoint image..."
+# --pull=newer: refresh the eclipse-temurin base image when a newer patch exists.
+# --format docker: OCI images drop HEALTHCHECK; docker format keeps it.
 if ! podman build \
+  --pull=newer \
+  --format docker \
   --build-arg APP=raspi-finance-endpoint \
   --build-arg TIMEZONE=America/Chicago \
   --build-arg USERNAME="${USERNAME}" \
@@ -320,6 +324,8 @@ After=network-online.target
 
 [Container]
 Image=influxdb:3-core
+# Pull=newer: pick up new 3.x Core releases on start (default only pulls when missing).
+Pull=newer
 ContainerName=influxdb-server
 HostName=influxdb-server
 PublishPort=192.168.10.10:8086:8086

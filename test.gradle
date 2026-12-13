@@ -86,7 +86,7 @@ test {
 }
 
 compileTestJava {
-    options.release = 21
+    options.release = 25
 }
 
 //TODO: fix this issue
