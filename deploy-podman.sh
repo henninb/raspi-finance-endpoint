@@ -333,7 +333,9 @@ Volume=${INFLUXDB_VOLUME}:/var/lib/influxdb3:rw
 Volume=${REMOTE_DIR}/influxdb3/admin-token:/run/influxdb3/admin-token:ro
 Network=finance-lan
 Environment=INFLUXDB3_ADMIN_TOKEN_FILE=/run/influxdb3/admin-token
-Environment=INFLUXDB3_DB_DIR=/var/lib/influxdb3
+# INFLUXDB3_DATA_DIR (3.12+): the image sets its own default for it, which overrides the
+# deprecated INFLUXDB3_DB_DIR and would leave data outside the volume.
+Environment=INFLUXDB3_DATA_DIR=/var/lib/influxdb3
 EnvironmentFile=${REMOTE_DIR}/env.influx
 Secret=INFLUXDB_TOKEN,type=env
 Exec=serve --node-id influxdb-server --http-bind 0.0.0.0:8086 --package-manager disabled --disable-authz ping --wal-snapshot-size 300
