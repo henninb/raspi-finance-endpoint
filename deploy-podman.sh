@@ -309,8 +309,10 @@ fi
 echo "✓ Image built: raspi-finance-endpoint"
 
 echo "Creating influxdb volume..."
-podman volume create influxdb-data 2>/dev/null || true
-INFLUXDB_VOLUME="influxdb-data"
+# influxdb3-data replaced influxdb-data on 2026-12-14: the old volume had grown to 32 GB of
+# tiny parquet files (InfluxDB 3 Core has no compactor) and could not start under the memory cap.
+podman volume create influxdb3-data 2>/dev/null || true
+INFLUXDB_VOLUME="influxdb3-data"
 echo "  Using influxdb volume: ${INFLUXDB_VOLUME}"
 
 echo "Writing Quadlet files for auto-start on boot..."
@@ -338,10 +340,15 @@ Environment=INFLUXDB3_ADMIN_TOKEN_FILE=/run/influxdb3/admin-token
 Environment=INFLUXDB3_DATA_DIR=/var/lib/influxdb3
 EnvironmentFile=${REMOTE_DIR}/env.influx
 Secret=INFLUXDB_TOKEN,type=env
-Exec=serve --node-id influxdb-server --http-bind 0.0.0.0:8086 --package-manager disabled --disable-authz ping --wal-snapshot-size 300
+# Memory: InfluxDB 3 sizes its caches as a % of host RAM by default (~90% combined), which
+# thrashed this 8 GB host on 2026-12-14. Absolute sizes keep it inside the 2 GB cap below.
+# Sizes need a unit suffix (3.12+ rejects bare numbers).
+Exec=serve --node-id influxdb-server --http-bind 0.0.0.0:8086 --package-manager disabled --disable-authz ping --exec-mem-pool-size 512mb --file-cache-size 256mb --force-snapshot-mem-size 512mb --snapshot-concurrency-limit 2 --wal-replay-concurrency-limit 2
 NoNewPrivileges=true
 DropCapability=ALL
 Tmpfs=/tmp:noexec,nosuid,size=50m
+# Hard cap: if InfluxDB outgrows it, only this container is OOM-killed, never the host.
+PodmanArgs=--memory=2g --memory-swap=2g
 
 [Service]
 Restart=always
@@ -431,6 +438,24 @@ for service in influxdb-server raspi-finance-endpoint; do
   fi
   echo "✓ ${service}.service is active"
 done
+
+# Retention is stored in the database, not the unit, so a fresh volume starts with none
+# (keep forever). Create the metrics database with 30d retention, or set it if it exists.
+# Output is discarded so the token never reaches the deploy log.
+echo "Setting InfluxDB metrics retention to 30d..."
+retention_set=false
+for _ in $(seq 1 30); do
+  if podman exec influxdb-server sh -c 'export INFLUXDB3_AUTH_TOKEN="$INFLUXDB_TOKEN" INFLUXDB3_HOST_URL=http://127.0.0.1:8086; influxdb3 create database metrics --retention-period 30d >/dev/null 2>&1 || influxdb3 update database --database metrics --retention-period 30d >/dev/null 2>&1'; then
+    retention_set=true
+    break
+  fi
+  sleep 2
+done
+if [ "$retention_set" = true ]; then
+  echo "✓ InfluxDB metrics retention is 30d"
+else
+  echo "WARNING: could not set InfluxDB metrics retention; data will be kept forever" >&2
+fi
 
 if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != "yes" ]; then
   echo "WARNING: linger is off; the services will not start at boot until you log in." >&2

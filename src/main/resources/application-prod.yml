@@ -238,7 +238,7 @@ management:
         org: ${INFLUXDB_ORG}                      # InfluxDB 2.x organization
         token: ${INFLUXDB_TOKEN}                  # InfluxDB 2.x authentication token
         compressed: true                          # Enable GZIP compression for metrics batches
-        step: 1m                                  # How often to publish metrics (1 minute)
+        step: 5m                                  # How often to publish metrics (5 minutes; 1m flooded InfluxDB 3 with tiny files)
         connect-timeout: 10s                      # Connection timeout
         read-timeout: 30s                         # Read timeout
 

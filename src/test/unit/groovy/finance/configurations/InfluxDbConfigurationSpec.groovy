@@ -1,5 +1,6 @@
 package finance.configurations
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.influx.InfluxConfig
 import io.micrometer.influx.InfluxMeterRegistry
 import org.springframework.core.env.Environment
@@ -101,7 +102,7 @@ class InfluxDbConfigurationSpec extends Specification {
 
     def "CustomInfluxConfig should parse step duration"() {
         given:
-        mockEnvironment.getProperty("management.metrics.export.influx.step", "1m") >> "30s"
+        mockEnvironment.getProperty("management.metrics.export.influx.step", "5m") >> "30s"
         def config = new InfluxDbConfiguration.CustomInfluxConfig(mockEnvironment)
 
         when:
@@ -369,6 +370,85 @@ class InfluxDbConfigurationSpec extends Specification {
         then:
         registry != null
         registry instanceof InfluxMeterRegistry
+
+        cleanup:
+        registry?.close()
+    }
+
+    def "CustomInfluxConfig should default step to 5 minutes"() {
+        given:
+        def config = new InfluxDbConfiguration.CustomInfluxConfig(new MockEnvironment())
+
+        expect:
+        config.step() == Duration.ofMinutes(5)
+    }
+
+    def "influx export filter should accept allowlisted meter #name"() {
+        given:
+        def registry = new SimpleMeterRegistry()
+        registry.config().meterFilter(InfluxDbConfiguration.influxExportFilter())
+
+        when:
+        registry.counter(name).increment()
+
+        then:
+        registry.find(name).counter() != null
+
+        where:
+        name << [
+            "graphql.account.create.success",
+            "authentication.failure",
+            "security.audit.endpoint.access",
+            "exception.caught.counter",
+            "method.execution.time",
+            "hikari.connections.active",
+            "http.server.requests",
+            "http.error.responses",
+            "jvm.memory.used",
+            "process.cpu.usage",
+        ]
+    }
+
+    def "influx export filter should deny non-allowlisted meter #name"() {
+        given:
+        def registry = new SimpleMeterRegistry()
+        registry.config().meterFilter(InfluxDbConfiguration.influxExportFilter())
+
+        when:
+        registry.counter(name).increment()
+
+        then:
+        registry.find(name).counter() == null
+
+        where:
+        name << [
+            "jvm.buffer.memory.used",
+            "jvm.classes.loaded",
+            "logback.events",
+            "tomcat.sessions.active.max",
+            "executor.pool.size",
+            "disk.free",
+        ]
+    }
+
+    def "should apply export filter to InfluxMeterRegistry so denied meters are not registered"() {
+        given:
+        def influxConfig = Stub(InfluxConfig) {
+            connectTimeout() >> Duration.ofSeconds(10)
+            readTimeout() >> Duration.ofSeconds(30)
+            enabled() >> false
+            get(_) >> null
+            step() >> Duration.ofMinutes(5)
+        }
+        def registry = configuration.influxMeterRegistry(influxConfig)
+
+        when:
+        registry.counter("graphql.account.create.success").increment()
+        registry.counter("logback.events").increment()
+
+        then:
+        registry.find("graphql.account.create.success").counter() != null
+        registry.find("logback.events").counter() == null
 
         cleanup:
         registry?.close()
