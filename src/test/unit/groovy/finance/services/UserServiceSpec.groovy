@@ -4,6 +4,7 @@ import finance.configurations.ResilienceComponents
 
 import finance.domain.User
 import finance.repositories.UserRepository
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 
 class UserServiceSpec extends BaseServiceSpec {
@@ -65,7 +66,7 @@ class UserServiceSpec extends BaseServiceSpec {
 
         then:
         1 * userRepositoryMock.findByUsername(username) >> Optional.empty()
-        1 * passwordEncoderMock.matches(rawPassword, '$2a$12$dummy.hash.to.prevent.timing.attacks.with.constant.time.processing') >> false
+        1 * passwordEncoderMock.matches(rawPassword, UserService.DUMMY_BCRYPT_HASH) >> false
 
         !result.isPresent()
     }
@@ -136,7 +137,7 @@ class UserServiceSpec extends BaseServiceSpec {
 
         then:
         1 * userRepositoryMock.findByUsername(username) >> Optional.empty()
-        1 * passwordEncoderMock.matches(rawPassword, '$2a$12$dummy.hash.to.prevent.timing.attacks.with.constant.time.processing') >> true
+        1 * passwordEncoderMock.matches(rawPassword, UserService.DUMMY_BCRYPT_HASH) >> true
         !result.isPresent()
     }
 
@@ -168,5 +169,11 @@ class UserServiceSpec extends BaseServiceSpec {
         1 * userRepositoryMock.findByUsername(username) >> Optional.empty()
 
         result == null
+    }
+
+    def "DUMMY_BCRYPT_HASH is a well-formed BCrypt hash at the default cost"() {
+        expect:
+        UserService.DUMMY_BCRYPT_HASH ==~ /\A\$2[aby]\$10\$[.\/0-9A-Za-z]{53}/
+        !new BCryptPasswordEncoder().matches("any-password", UserService.DUMMY_BCRYPT_HASH)
     }
 }

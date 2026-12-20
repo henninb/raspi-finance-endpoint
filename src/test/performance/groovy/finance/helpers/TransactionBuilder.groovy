@@ -4,6 +4,7 @@ import finance.domain.AccountType
 import finance.domain.ReoccurringType
 import finance.domain.Transaction
 import finance.domain.TransactionState
+import finance.domain.TransactionType
 
 import java.time.LocalDate
 
@@ -17,6 +18,7 @@ class TransactionBuilder {
     String category = 'online'
     BigDecimal amount = 3.14G
     TransactionState transactionState = TransactionState.Cleared
+    TransactionType transactionType = TransactionType.Expense
     ReoccurringType reoccurringType = ReoccurringType.Undefined
     String notes = 'my note to you'
 
@@ -35,6 +37,7 @@ class TransactionBuilder {
         transaction.category = category
         transaction.amount = amount
         transaction.transactionState = transactionState
+        transaction.transactionType = transactionType
         transaction.reoccurringType = reoccurringType
         transaction.notes = notes
         return transaction

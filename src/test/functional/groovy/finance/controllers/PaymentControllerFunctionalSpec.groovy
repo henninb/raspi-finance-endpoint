@@ -305,6 +305,29 @@ class PaymentControllerFunctionalSpec extends BaseControllerFunctionalSpec {
         paymentTestContext?.cleanup()
     }
 
+    void 'should return 409 CONFLICT when the same payment is created twice'() {
+        given: 'a test payment context using TestDataManager'
+        def paymentTestContext = testFixtures.createPaymentContext(testOwner)
+
+        and: 'a payment that has already been created'
+        Payment payment = SmartPaymentBuilder.builderForOwner(testOwner)
+                .withSourceAccount("dupsrc_test")
+                .withDestinationAccount("dupdest_test")
+                .withAmount(new BigDecimal("100.00"))
+                .buildAndValidate()
+        ResponseEntity<String> firstResponse = postEndpoint(endpointName, payment.toString())
+        assert firstResponse.statusCode == HttpStatus.CREATED
+
+        when: 'the identical payment is submitted again'
+        ResponseEntity<String> duplicateResponse = postEndpoint(endpointName, payment.toString())
+
+        then: 'should return 409 CONFLICT instead of 500'
+        duplicateResponse.statusCode == HttpStatus.CONFLICT
+
+        cleanup:
+        paymentTestContext?.cleanup()
+    }
+
     void 'should return 200 OK with entity for successful update operations'() {
         given: 'a test payment context using TestDataManager'
         def paymentTestContext = testFixtures.createPaymentContext(testOwner)

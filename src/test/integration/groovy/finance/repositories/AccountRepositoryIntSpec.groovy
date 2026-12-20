@@ -3,7 +3,11 @@ package finance.repositories
 import finance.BaseIntegrationSpec
 import finance.domain.Account
 import finance.domain.AccountType
+import finance.domain.Transaction
+import finance.domain.TransactionType
 import finance.helpers.SmartAccountBuilder
+import finance.helpers.SmartTransactionBuilder
+import jakarta.persistence.EntityManager
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import jakarta.validation.ConstraintViolationException
@@ -14,6 +18,12 @@ class AccountRepositoryIntSpec extends BaseIntegrationSpec {
 
     @Autowired
     AccountRepository accountRepository
+
+    @Autowired
+    TransactionRepository transactionRepository
+
+    @Autowired
+    EntityManager entityManager
 
     void 'test account repository basic CRUD operations'() {
         given:
@@ -406,5 +416,69 @@ class AccountRepositoryIntSpec extends BaseIntegrationSpec {
         result.every { it.owner == testOwner }
         result.any { it.accountNameOwner == payableAccount.accountNameOwner }
         wrongOwnerResult.isEmpty()
+    }
+
+    void 'updateTotalsForAllAccountsByOwner recalculates totals and zeroes accounts with no active transactions'() {
+        given:
+        Account withTransactions = accountRepository.saveAndFlush(SmartAccountBuilder.builderForOwner(testOwner)
+            .withUniqueAccountName("totalswith")
+            .asDebit()
+            .asActive()
+            .withMoniker("4000")
+            .withBalances(new BigDecimal("999.99"), new BigDecimal("999.99"), new BigDecimal("999.99"))
+            .buildAndValidate())
+        Account withoutTransactions = accountRepository.saveAndFlush(SmartAccountBuilder.builderForOwner(testOwner)
+            .withUniqueAccountName("totalsstale")
+            .asDebit()
+            .asActive()
+            .withMoniker("4001")
+            .withBalances(new BigDecimal("1500.50"), new BigDecimal("25.00"), new BigDecimal("10.00"))
+            .buildAndValidate())
+        Account inactive = accountRepository.saveAndFlush(SmartAccountBuilder.builderForOwner(testOwner)
+            .withUniqueAccountName("totalsinactive")
+            .asDebit()
+            .asInactive()
+            .withMoniker("4002")
+            .withBalances(new BigDecimal("300.00"))
+            .buildAndValidate())
+
+        String category = "totals_${testOwner.replaceAll(/[^a-z]/, '').toLowerCase()}"
+        testDataManager.ensureCategoryAndDescriptionExist(testOwner, category, "totals test")
+        def saveTransaction = { String amount, Closure<SmartTransactionBuilder> state, boolean active = true ->
+            SmartTransactionBuilder builder = SmartTransactionBuilder.builderForOwner(testOwner)
+                .withAccountId(withTransactions.accountId)
+                .withAccountType(AccountType.Debit)
+                .withTransactionType(TransactionType.Expense)
+                .withAccountNameOwner(withTransactions.accountNameOwner)
+                .withDescription("totals test")
+                .withCategory(category)
+                .withAmount(amount)
+                .withActiveStatus(active)
+            Transaction txn = state(builder).buildAndValidate()
+            transactionRepository.saveAndFlush(txn)
+        }
+        saveTransaction("100.00", { it.asCleared() })
+        saveTransaction("50.25", { it.asCleared() })
+        saveTransaction("20.00", { it.asOutstanding() })
+        saveTransaction("5.00", { it.asFuture() })
+        saveTransaction("1000.00", { it.asCleared() }, false)
+
+        when:
+        accountRepository.updateTotalsForAllAccountsByOwner(testOwner)
+        entityManager.clear()
+        Account updatedWith = accountRepository.findByOwnerAndAccountNameOwner(testOwner, withTransactions.accountNameOwner).get()
+        Account updatedWithout = accountRepository.findByOwnerAndAccountNameOwner(testOwner, withoutTransactions.accountNameOwner).get()
+        Account updatedInactive = accountRepository.findByOwnerAndAccountNameOwner(testOwner, inactive.accountNameOwner).get()
+
+        then:
+        updatedWith.cleared == new BigDecimal("150.25")
+        updatedWith.outstanding == new BigDecimal("20.00")
+        updatedWith.future == new BigDecimal("5.00")
+
+        updatedWithout.cleared.compareTo(BigDecimal.ZERO) == 0
+        updatedWithout.outstanding.compareTo(BigDecimal.ZERO) == 0
+        updatedWithout.future.compareTo(BigDecimal.ZERO) == 0
+
+        updatedInactive.cleared == new BigDecimal("300.00")
     }
 }

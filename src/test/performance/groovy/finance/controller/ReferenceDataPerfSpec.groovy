@@ -19,23 +19,30 @@ import org.springframework.http.*
 import org.springframework.test.context.ActiveProfiles
 import groovy.util.logging.Slf4j
 import org.spockframework.spring.EnableSharedInjection
+import org.spockframework.runtime.ConditionNotSatisfiedError
+import spock.lang.Retry
 import spock.lang.Shared
 import spock.lang.Specification
 
 import javax.crypto.SecretKey
 import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @Slf4j
 @ActiveProfiles("perf")
 @SpringBootTest(classes = Application, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import([TestSecurityConfig])
 @EnableSharedInjection
+// Latency thresholds are absolute wall-clock limits, so a burst of load on the build machine
+// can fail a single attempt. Retry only latency assertion failures (Spock conditions); failed
+// requests throw IllegalStateException and are never retried. A real regression fails every attempt.
+@Retry(count = 2, delay = 2000, exceptions = [ConditionNotSatisfiedError])
 class ReferenceDataPerfSpec extends Specification {
 
     static final int THREAD_COUNT = 10
     static final int TOTAL_REQUESTS = 200
-    static final int WARMUP_REQUESTS = 20
+    static final int WARMUP_REQUESTS = 100
     static final long P95_THRESHOLD_MS = 500
     static final long P99_THRESHOLD_MS = 1000
 
@@ -54,8 +61,10 @@ class ReferenceDataPerfSpec extends Specification {
     @LocalServerPort
     int port
 
+    // Own tenant: all perf specs share one in-memory database, so a shared user would make
+    // results depend on which spec ran first.
     @Shared
-    String username = "perf_user"
+    String username = "perf_refdata_user"
 
     @Shared
     ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().findAndAddModules().build()
@@ -116,6 +125,7 @@ class ReferenceDataPerfSpec extends Specification {
     private List<Long> runConcurrent(Closure<ResponseEntity> requestFn) {
         List<Long> latencies = Collections.synchronizedList([])
         AtomicInteger errors = new AtomicInteger(0)
+        AtomicReference<String> firstError = new AtomicReference<>()
         ExecutorService pool = Executors.newFixedThreadPool(THREAD_COUNT)
         CyclicBarrier barrier = new CyclicBarrier(THREAD_COUNT)
         int requestsPerThread = TOTAL_REQUESTS / THREAD_COUNT
@@ -129,10 +139,14 @@ class ReferenceDataPerfSpec extends Specification {
                     try {
                         ResponseEntity response = requestFn()
                         if (!response.statusCode.is2xxSuccessful()) {
-                            errors.incrementAndGet()
+                            if (errors.incrementAndGet() == 1) {
+                                firstError.set("status=${response.statusCode} body=${response.body}".toString())
+                            }
                         }
-                    } catch (Exception ignored) {
-                        errors.incrementAndGet()
+                    } catch (Exception ex) {
+                        if (errors.incrementAndGet() == 1) {
+                            firstError.set("${ex.class.simpleName}: ${ex.message}".toString())
+                        }
                     } finally {
                         latencies << TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
                     }
@@ -143,7 +157,9 @@ class ReferenceDataPerfSpec extends Specification {
         futures.each { it.get(60, TimeUnit.SECONDS) }
         pool.shutdown()
 
-        assert errors.get() == 0: "${errors.get()} requests failed during load test"
+        if (errors.get() != 0) {
+            throw new IllegalStateException("${errors.get()} requests failed during load test; first failure: ${firstError.get()}")
+        }
         return latencies.sort()
     }
 

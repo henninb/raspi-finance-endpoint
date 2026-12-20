@@ -57,7 +57,7 @@ class PaymentService
 
         @Transactional
         override fun save(entity: Payment): ServiceResult<Payment> =
-            handleServiceOperation("save", entity.paymentId) {
+            handleTransactionalOperation("save", entity.paymentId) {
                 val owner = TenantContext.getCurrentOwner()
                 // #10: owner must be populated before we write any data
                 check(owner.isNotBlank()) { "Tenant owner context is empty — cannot save payment" }
@@ -225,7 +225,7 @@ class PaymentService
 
         @Transactional
         override fun deleteById(id: Long): ServiceResult<Payment> =
-            handleServiceOperation("deleteById", id) {
+            handleTransactionalOperation("deleteById", id) {
                 val owner = TenantContext.getCurrentOwner()
                 // #10: owner must be present before we touch any data
                 check(owner.isNotBlank()) { "Tenant owner context is empty — cannot delete payment" }

@@ -88,7 +88,7 @@ class TransferService
                 }
             }
 
-            return handleServiceOperation("save", entity.transferId) {
+            return handleTransactionalOperation("save", entity.transferId) {
                 val violations = validator.validate(entity)
                 if (violations.isNotEmpty()) {
                     throw jakarta.validation.ConstraintViolationException("Validation failed", violations)
@@ -102,7 +102,7 @@ class TransferService
 
         @org.springframework.transaction.annotation.Transactional
         override fun update(entity: Transfer): ServiceResult<Transfer> =
-            handleServiceOperation("update", entity.transferId) {
+            handleTransactionalOperation("update", entity.transferId) {
                 val owner = TenantContext.getCurrentOwner()
                 entity.owner = owner
                 val existingTransfer = transferRepository.findByOwnerAndTransferId(owner, entity.transferId)
@@ -132,7 +132,7 @@ class TransferService
 
         @Transactional
         override fun deleteById(id: Long): ServiceResult<Transfer> =
-            handleServiceOperation("deleteById", id) {
+            handleTransactionalOperation("deleteById", id) {
                 val owner = TenantContext.getCurrentOwner()
                 val optionalTransfer = transferRepository.findByOwnerAndTransferId(owner, id)
                 if (optionalTransfer.isEmpty) {

@@ -79,7 +79,7 @@ class TransactionService
 
         @org.springframework.transaction.annotation.Transactional
         override fun save(entity: Transaction): ServiceResult<Transaction> =
-            handleServiceOperation("save", entity.guid) {
+            handleTransactionalOperation("save", entity.guid) {
                 val owner = TenantContext.getCurrentOwner()
                 entity.owner = owner
 

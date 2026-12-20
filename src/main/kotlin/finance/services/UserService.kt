@@ -25,7 +25,7 @@ class UserService
             val dbUser =
                 userOptional.orElse(
                     User().apply {
-                        password = "\$2a\$12\$dummy.hash.to.prevent.timing.attacks.with.constant.time.processing"
+                        password = DUMMY_BCRYPT_HASH
                     },
                 )
 
@@ -49,6 +49,13 @@ class UserService
             val hashedPassword = passwordEncoder.encode(user.password)
             user.password = hashedPassword ?: throw IllegalStateException("Password encoding failed")
             return userRepository.saveAndFlush(user)
+        }
+
+        companion object {
+            // Must be a well-formed BCrypt hash at the same cost as real hashes (default 10).
+            // A malformed value makes BCryptPasswordEncoder.matches() return false without
+            // hashing, which reintroduces the timing side channel for unknown usernames.
+            const val DUMMY_BCRYPT_HASH = "\$2a\$10\$qDW6qOBldYXu2ic9YqOM1uh3kpQZ8SnHjVFSe90zAC/9lun3DhQ92"
         }
 
         fun findUserByUsername(username: String): User? =

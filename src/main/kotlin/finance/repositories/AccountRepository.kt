@@ -206,10 +206,16 @@ interface AccountRepository : JpaRepository<Account, Long> {
 
     @Modifying
     @Transactional
+    // Correlated subqueries (not UPDATE ... FROM an aggregate) so that every active account is
+    // recalculated, including accounts with no remaining active transactions, whose totals
+    // must drop to zero instead of keeping stale values.
     @Query(
-        "UPDATE t_account SET cleared = x.cleared, outstanding = x.outstanding, future = x.future, date_updated = now() FROM " +
-            "(SELECT account_name_owner, SUM(case when transaction_state='cleared' THEN amount ELSE 0 END) AS cleared, sum(case when transaction_state='outstanding' THEN amount ELSE 0 END) AS outstanding, sum(CASE WHEN transaction_state='future' THEN amount ELSE 0 END) AS future FROM t_transaction WHERE active_status = true AND owner = :owner group by account_name_owner) " +
-            "AS x WHERE t_account.account_name_owner = x.account_name_owner AND t_account.owner = :owner",
+        "UPDATE t_account SET " +
+            "cleared = COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.owner = :owner AND t.account_name_owner = t_account.account_name_owner AND t.active_status = true AND t.transaction_state = 'cleared'), 0), " +
+            "outstanding = COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.owner = :owner AND t.account_name_owner = t_account.account_name_owner AND t.active_status = true AND t.transaction_state = 'outstanding'), 0), " +
+            "future = COALESCE((SELECT SUM(t.amount) FROM t_transaction t WHERE t.owner = :owner AND t.account_name_owner = t_account.account_name_owner AND t.active_status = true AND t.transaction_state = 'future'), 0), " +
+            "date_updated = now() " +
+            "WHERE t_account.owner = :owner AND t_account.active_status = true",
         nativeQuery = true,
     )
     fun updateTotalsForAllAccountsByOwner(

@@ -8,6 +8,9 @@ import jakarta.validation.ConstraintViolationException
 import jakarta.validation.ValidationException
 import jakarta.validation.Validator
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.transaction.NoTransactionException
+import org.springframework.transaction.interceptor.TransactionAspectSupport
+import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * Enhanced service base class with standardized patterns
@@ -93,6 +96,36 @@ abstract class CrudBaseService<T, ID>
                 meterService.incrementExceptionThrownCounter("BusinessLogicError")
                 ServiceResult.BusinessError.of(message, "BUSINESS_LOGIC_ERROR")
             }
+
+        /**
+         * Variant of [handleServiceOperation] for methods annotated with @Transactional.
+         *
+         * handleServiceOperation converts exceptions into ServiceResult values, so the
+         * transaction interceptor never sees them and would commit any writes performed
+         * before the failure. This marks the current transaction rollback-only whenever the
+         * result is not a Success, so a failed operation leaves no partial changes behind.
+         */
+        protected fun <R> handleTransactionalOperation(
+            operation: String,
+            entityId: ID?,
+            block: () -> R,
+        ): ServiceResult<R> {
+            val result = handleServiceOperation(operation, entityId, block)
+            if (result !is ServiceResult.Success) {
+                markRollbackOnly(operation)
+            }
+            return result
+        }
+
+        private fun markRollbackOnly(operation: String) {
+            if (!TransactionSynchronizationManager.isActualTransactionActive()) return
+            try {
+                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+                logger.warn("Transaction marked rollback-only after failed $operation for ${getEntityName()}")
+            } catch (ex: NoTransactionException) {
+                logger.warn("Could not mark transaction rollback-only after failed $operation for ${getEntityName()}: ${ex.message}")
+            }
+        }
 
         /**
          * Extracts validation errors from ConstraintViolationException into a map
